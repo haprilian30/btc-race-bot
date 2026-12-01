@@ -47,10 +47,17 @@ await runBars({
     barCount = barCount + 1;
 
     // Track fills from the previous bar's orders: a filled buy marks the
-    // minimum-trade guarantee as met; positions are read from the account.
+    // minimum-trade guarantee as met, and the 30-bar cooldown runs from the
+    // bar on which a sell actually filled (revision 1: v1 started the
+    // cooldown when the sell order was sent, so a sell rejected on slippage
+    // and filled a few bars later would have shortened the cooldown);
+    // positions are read from the account.
     for (const fill of batch.fills) {
       if (fill.symbol === SYMBOL && fill.side === 'buy' && fill.status === 'filled') {
         everBought = true;
+      }
+      if (fill.symbol === SYMBOL && fill.side === 'sell' && fill.status === 'filled') {
+        lastSellBar = barCount;
       }
     }
 
@@ -91,7 +98,6 @@ await runBars({
       const crossDown = emaFast < emaSlow;
       const stopHit = close < peakClose * STOP_FACTOR;
       if (crossDown || stopHit) {
-        lastSellBar = barCount;
         return [{ side: 'sell', symbol: SYMBOL, qty, max_slippage_bps: SELL_SLIPPAGE_BPS }];
       }
       return [];
