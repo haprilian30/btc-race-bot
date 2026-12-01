@@ -40,6 +40,27 @@ let lastSellBar = -1000000;
 
 await runBars({
   onBatch(state, batch) {
+    // Revision 2: only advance the bar counter and the EMAs when this batch
+    // actually carries a fresh CBBTC bar. v1 counted every batch, so a
+    // missing minute in the race window (the window is rejected only above
+    // 28 missing bars) would have shifted every bar-based rule and fed a
+    // stale close into both EMAs. The dev window has 0 gaps, so this is a
+    // race-window robustness fix, not dev tuning.
+    let hasBar = false;
+    for (const b of batch.bars) {
+      if (b.symbol === SYMBOL) hasBar = true;
+    }
+    if (!hasBar) {
+      for (const fill of batch.fills) {
+        if (fill.symbol === SYMBOL && fill.side === 'buy' && fill.status === 'filled') {
+          everBought = true;
+        }
+        if (fill.symbol === SYMBOL && fill.side === 'sell' && fill.status === 'filled') {
+          lastSellBar = barCount;
+        }
+      }
+      return [];
+    }
     const closeRaw = state.close(SYMBOL);
     if (closeRaw === null) return [];
     const close = Number(closeRaw);
